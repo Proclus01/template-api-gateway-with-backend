@@ -20,7 +20,7 @@ What’s inside
 - Vitest unit tests for services, middleware, schemas, repositories, and utilities.
 
 ASCII file map (what everything does and why)
-.
+```
 ├─ gateway-openapi.yaml
 │  - API Gateway configuration (OpenAPI 2.0).
 │  - Explicit OPTIONS per route; 204 responses; lower-case allow-headers; 1-hour preflight cache.
@@ -102,6 +102,7 @@ ASCII file map (what everything does and why)
       ├─ middleware/    └─ idempotency.spec.ts         - TTL expiry (fake timers).
       ├─ utils/         └─ etag.spec.ts                - ETag stability.
       └─ validation/    └─ schemas.spec.ts             - zod parsing/stripping/bounds.
+```
 
 Why forward Authorization unchanged (disable_auth: true)?
 - We perform end-user authentication/authorization (verify Firebase ID tokens, check revocation, enforce RBAC) inside the backends. Forwarding Authorization unchanged keeps the client JWT intact for the app to verify and audit.
