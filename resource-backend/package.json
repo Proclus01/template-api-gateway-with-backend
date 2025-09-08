@@ -1,0 +1,33 @@
+{
+    "name": "resource-backend-example",
+    "version": "2.0.0",
+    "description": "Resource CRUD Cloud Run backend (TypeScript) with elite-grade structure and security",
+    "main": "dist/server.js",
+    "license": "MIT",
+    "type": "commonjs",
+    "engines": {
+        "node": ">=22"
+    },
+    "scripts": {
+        "dev": "ts-node src/server.ts",
+        "build": "tsc -p .",
+        "start": "node dist/server.js",
+        "test": "vitest run",
+        "test:watch": "vitest",
+        "coverage": "vitest run --coverage",
+        "lint": "echo \"Add ESLint/Prettier if desired\""
+    },
+    "dependencies": {
+        "express": "^4.19.2",
+        "express-rate-limit": "^7.4.0",
+        "helmet": "^7.1.0",
+        "zod": "^3.23.8"
+    },
+    "devDependencies": {
+        "@types/express": "^4.17.21",
+        "@types/node": "^22.7.4",
+        "ts-node": "^10.9.2",
+        "typescript": "^5.6.3",
+        "vitest": "^2.0.5"
+    }
+}

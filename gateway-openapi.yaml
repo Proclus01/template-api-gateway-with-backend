@@ -1,0 +1,365 @@
+###############################################################################
+# Google API Gateway OpenAPI 2.0 (Swagger)                                    #
+#                                                                             #
+# Rationale                                                                   #
+# - disable_auth: true keeps the browser's Authorization header untouched so   #
+#   the backend can verify end-user tokens (e.g., Firebase ID tokens).        #
+# - OPTIONS are explicitly defined and routed to the same backend as verbs.   #
+# - Lower-case Access-Control-Allow-Headers to satisfy Safari/Firefox.         #
+# - 204 + Access-Control-Max-Age: 3600 for faster CORS pre-flights.            #
+# - allowCors: true makes Gateway add A-C-A-O: * to proxied responses.         #
+###############################################################################
+
+swagger: "2.0"
+
+info:
+  title: example-api
+  version: v1
+
+# Replace with your actual API Gateway hostname
+host: example-gateway-abc123.uc.gateway.dev
+basePath: /
+schemes: [https]
+consumes: [application/json]
+produces: [application/json]
+
+x-google-endpoints:
+  - name: example-gateway-abc123.uc.gateway.dev
+    allowCors:
+      true
+
+paths:
+
+  ###########################################################################
+  # authenticationExample                                                    #
+  ###########################################################################
+  /example/authentication/verify-token:
+    options:
+      operationId: verifyTokenOptions
+      summary: CORS pre-flight for /example/authentication/verify-token
+      security: []
+      responses:
+        "204":
+          description: CORS pre-flight (empty body)
+          headers:
+            Access-Control-Allow-Origin: { type: string, default: "*" }
+            Access-Control-Allow-Methods: { type: string, default: "POST, OPTIONS" }
+            Access-Control-Allow-Headers: { type: string, default: "authorization, content-type" }
+            Access-Control-Max-Age: { type: string, default: "3600" }
+      x-google-backend: &authz_backend
+        address: https://authz-backend-example-12345.northamerica-northeast1.run.app
+        path_translation: APPEND_PATH_TO_ADDRESS
+        disable_auth: true
+    post:
+      operationId: verifyToken
+      summary: "Verify a Firebase ID token (Authorization: Bearer <idToken>)"
+      description: >
+        Returns minimal identity fields if valid and not revoked.
+        Cache-Control: no-store is set by the backend to avoid caching.
+      security: []
+      responses:
+        "200":
+          description: Token is valid; minimal identity returned
+          headers:
+            Cache-Control:
+              type: string
+              description: Set to "no-store" for auth responses
+            X-Request-Id:
+              type: string
+              description: Correlation ID for logs
+          schema:
+            type: object
+            properties:
+              uid: { type: string }
+              email: { type: string }
+              roles:
+                type: array
+                items: { type: string }
+        "401": { description: Invalid or missing token" }
+        "429": { description: Too Many Requests (IP-scoped) }
+      x-google-backend: *authz_backend
+
+  ###########################################################################
+  # authorizationExample                                                     #
+  ###########################################################################
+  /example/authorization/check-access:
+    options:
+      operationId: checkAccessOptions
+      summary: CORS pre-flight for /example/authorization/check-access
+      security: []
+      responses:
+        "204":
+          description: CORS pre-flight
+          headers:
+            Access-Control-Allow-Origin: { type: string, default: "*" }
+            Access-Control-Allow-Methods: { type: string, default: "POST, OPTIONS" }
+            Access-Control-Allow-Headers: { type: string, default: "authorization, content-type" }
+            Access-Control-Max-Age: { type: string, default: "3600" }
+      x-google-backend: *authz_backend
+    post:
+      operationId: checkAccess
+      summary: RBAC decision for a requested action on a resource
+      description: >
+        Verifies the token (with revocation) and evaluates RBAC for the action.
+        Cache-Control: no-store is set on response.
+      security: []
+      parameters:
+        - in: body
+          name: accessRequest
+          required: true
+          schema:
+            type: object
+            properties:
+              action: { type: string }
+              resourceId: { type: string }
+            required: [action, resourceId]
+      responses:
+        "200":
+          description: Access decision
+          headers:
+            Cache-Control: { type: string }
+            X-Request-Id: { type: string }
+          schema:
+            type: object
+            properties:
+              allowed: { type: boolean }
+              reasons:
+                type: array
+                items: { type: string }
+              subject:
+                type: object
+                properties:
+                  uid: { type: string }
+                  roles:
+                    type: array
+                    items: { type: string }
+        "400": { description: Invalid request body }
+        "401": { description: Unauthorized (invalid or missing token) }
+        "403": { description: Forbidden (insufficient permissions) }
+        "429": { description: Too Many Requests (user/IP scoped) }
+      x-google-backend: *authz_backend
+
+  ###########################################################################
+  # RESTexample                                                              #
+  ###########################################################################
+  /example/widgets:
+    options:
+      operationId: widgetsOptions
+      summary: CORS pre-flight for /example/widgets
+      security: []
+      responses:
+        "204":
+          description: CORS pre-flight
+          headers:
+            Access-Control-Allow-Origin: { type: string, default: "*" }
+            Access-Control-Allow-Methods: { type: string, default: "GET, POST, OPTIONS" }
+            Access-Control-Allow-Headers: { type: string, default: "authorization, content-type" }
+            Access-Control-Max-Age: { type: string, default: "3600" }
+      x-google-backend: &resource_backend
+        address: https://resource-backend-example-12345.northamerica-northeast1.run.app
+        path_translation: APPEND_PATH_TO_ADDRESS
+        disable_auth: true
+    get:
+      operationId: listWidgets
+      summary: List widgets (paginated)
+      security: []
+      parameters:
+        - in: query
+          name: page
+          type: integer
+          required: false
+          default: 1
+        - in: query
+          name: pageSize
+          type: integer
+          required: false
+          default: 10
+      responses:
+        "200":
+          description: Paginated list of widgets
+          headers:
+            ETag:
+              type: string
+              description: Strong ETag for response body
+            X-Request-Id:
+              type: string
+          schema:
+            type: object
+            properties:
+              page: { type: integer }
+              pageSize: { type: integer }
+              total: { type: integer }
+              items:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string }
+                    name: { type: string }
+                    description: { type: string }
+                    tags:
+                      type: array
+                      items: { type: string }
+                    createdAt: { type: number }
+                    updatedAt: { type: number }
+        "304": { description: Not Modified (If-None-Match matched) }
+        "429": { description: Too Many Requests (IP-scoped) }
+      x-google-backend: *resource_backend
+    post:
+      operationId: createWidget
+      summary: Create a widget (idempotent with Idempotency-Key)
+      security: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          type: string
+          required: false
+          description: Optional key to make the create operation idempotent
+        - in: body
+          name: widget
+          required: true
+          schema:
+            type: object
+            properties:
+              name: { type: string }
+              description: { type: string }
+              tags:
+                type: array
+                items: { type: string }
+            required: [name]
+      responses:
+        "201":
+          description: Created (Location header set)
+          headers:
+            Location:
+              type: string
+              description: Absolute URL of newly created resource
+            X-Request-Id:
+              type: string
+          schema:
+            type: object
+            properties:
+              id: { type: string }
+              name: { type: string }
+              description: { type: string }
+              tags:
+                type: array
+                items: { type: string }
+              createdAt: { type: number }
+              updatedAt: { type: number }
+        "400": { description: Invalid request payload }
+        "429": { description: Too Many Requests (IP-scoped) }
+      x-google-backend: *resource_backend
+
+  /example/widgets/{id}:
+    options:
+      operationId: widgetItemOptions
+      summary: CORS pre-flight for /example/widgets/{id}
+      security: []
+      parameters:
+        - in: path
+          name: id
+          type: string
+          required: true
+      responses:
+        "204":
+          description: CORS pre-flight
+          headers:
+            Access-Control-Allow-Origin: { type: string, default: "*" }
+            Access-Control-Allow-Methods: { type: string, default: "GET, PATCH, DELETE, OPTIONS" }
+            Access-Control-Allow-Headers: { type: string, default: "authorization, content-type" }
+            Access-Control-Max-Age: { type: string, default: "3600" }
+      x-google-backend: *resource_backend
+    get:
+      operationId: getWidget
+      summary: Get a widget by ID
+      security: []
+      parameters:
+        - in: path
+          name: id
+          type: string
+          required: true
+      responses:
+        "200":
+          description: Widget
+          headers:
+            ETag: { type: string }
+            X-Request-Id: { type: string }
+          schema:
+            type: object
+            properties:
+              id: { type: string }
+              name: { type: string }
+              description: { type: string }
+              tags:
+                type: array
+                items: { type: string }
+              createdAt: { type: number }
+              updatedAt: { type: number }
+        "304": { description: Not Modified (If-None-Match matched) }
+        "404": { description: Not found }
+        "429": { description: Too Many Requests (IP-scoped) }
+      x-google-backend: *resource_backend
+    patch:
+      operationId: updateWidget
+      summary: Update a widget by ID
+      security: []
+      parameters:
+        - in: path
+          name: id
+          type: string
+          required: true
+        - in: body
+          name: widgetUpdate
+          required: true
+          schema:
+            type: object
+            properties:
+              name: { type: string }
+              description: { type: string }
+              tags:
+                type: array
+                items: { type: string }
+      responses:
+        "200":
+          description: Updated widget
+          headers:
+            X-Request-Id: { type: string }
+          schema:
+            type: object
+            properties:
+              id: { type: string }
+              name: { type: string }
+              description: { type: string }
+              tags:
+                type: array
+                items: { type: string }
+              createdAt: { type: number }
+              updatedAt: { type: number }
+        "400": { description: Invalid request payload }
+        "404": { description: Not found }
+        "429": { description: Too Many Requests (IP-scoped) }
+      x-google-backend: *resource_backend
+    delete:
+      operationId: deleteWidget
+      summary: Delete a widget by ID
+      security: []
+      parameters:
+        - in: path
+          name: id
+          type: string
+          required: true
+      responses:
+        "200":
+          description: Deletion success
+          headers:
+            X-Request-Id: { type: string }
+          schema:
+            type: object
+            properties:
+              success: { type: boolean, default: true }
+        "404": { description: Not found }
+        "429": { description: Too Many Requests (IP-scoped) }
+      x-google-backend: *resource_backend
+
+definitions: {}
