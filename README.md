@@ -1,16 +1,16 @@
-Google API Gateway + Cloud Run (Node 22 + TypeScript) Reference Template
+# Google API Gateway + Cloud Run (Node 22 + TypeScript) Reference Template
 
-Purpose
+### Purpose
 - A production-ready baseline for placing Google API Gateway in front of two Cloud Run backends written in TypeScript (Node 22+).
 - Demonstrates explicit CORS handling, application-managed authentication/authorization, robust validation, per-instance rate limiting, and secure runtime defaults.
 - Intended as a clear template to copy, adapt, and extend.
 
-Key design decisions and why
+### Key design decisions and why
 - Application-managed end-user auth: API Gateway forwards the client’s Authorization header unchanged so the backend can verify end-user tokens (e.g., Firebase ID tokens), check revocation, and apply RBAC near the business logic.
 - Explicit CORS, explicit OPTIONS: Every path has a preflight endpoint returning 204 with lower-case allow-headers; Access-Control-Max-Age is 3600 to cache preflights. This resolves cross-browser quirks and reduces latency.
 - Defense-in-depth at the app layer: Per-instance rate limiting, tight request size limits, strict schema validation, minimal auth responses, security headers, structured logging, distroless non-root containers, and server timeouts.
 
-What’s inside
+### What’s inside
 - OpenAPI 2.0 spec for API Gateway:
   - Explicit OPTIONS, anchors for DRY x-google-backend, path_translation: APPEND_PATH_TO_ADDRESS, disable_auth: true.
 - Two Cloud Run services:
@@ -19,7 +19,7 @@ What’s inside
 - Terraform to provision API Gateway from gateway-openapi.yaml.
 - Vitest unit tests for services, middleware, schemas, repositories, and utilities.
 
-ASCII file map (what everything does and why)
+## ASCII file map (what everything does and why)
 ```
 ├─ gateway-openapi.yaml
 │  - API Gateway configuration (OpenAPI 2.0).
@@ -104,7 +104,7 @@ ASCII file map (what everything does and why)
       └─ validation/    └─ schemas.spec.ts             - zod parsing/stripping/bounds.
 ```
 
-Why forward Authorization unchanged (disable_auth: true)?
+## Why forward Authorization unchanged (disable_auth: true)?
 - We perform end-user authentication/authorization (verify Firebase ID tokens, check revocation, enforce RBAC) inside the backends. Forwarding Authorization unchanged keeps the client JWT intact for the app to verify and audit.
 - Trade-off: Cloud Run is typically reachable directly; we mitigate with:
   - Strict app-layer auth and revocation checks on sensitive endpoints.
@@ -113,14 +113,14 @@ Why forward Authorization unchanged (disable_auth: true)?
   - Minimal auth response payloads and Cache-Control: no-store.
   - Security headers (helmet) and non-root, distroless containers.
 
-Prerequisites
+## Prerequisites
 - Node.js 22+ locally.
 - gcloud CLI and a Google Cloud project with:
   - Cloud Run API enabled.
   - API Gateway API enabled.
   - Optional: Firebase project (for ID tokens) and a service account with Firebase Auth admin permissions for revocation checks.
 
-Configuration (environment variables)
+## Configuration (environment variables)
 - authz-backend (defaults shown):
   - PORT=8080
   - JSON_LIMIT_GLOBAL=1mb
@@ -143,13 +143,13 @@ Configuration (environment variables)
   - REQUEST_TIMEOUT_MS=65000
   - HEADERS_TIMEOUT_MS=70000
 
-Local development
+## Local development
 - For revocation checks locally, set GOOGLE_APPLICATION_CREDENTIALS to a service account with Firebase Auth admin permissions.
 - Start services:
   - authz-backend: npm ci && npm run dev
   - resource-backend: npm ci && npm run dev
 
-Deploy backends to Cloud Run
+## Deploy backends to Cloud Run
 - In each backend directory:
   - npm ci
   - npm run build
@@ -159,7 +159,7 @@ Deploy backends to Cloud Run
   - Prefer read-only filesystem if your app doesn’t write to disk.
   - Tune min/max instances and concurrency for your workload.
 
-Provision API Gateway with Terraform
+## Provision API Gateway with Terraform
 - Update terraform/variables.tf as needed (project_id, region, ids).
 - By default, it reads gateway-openapi.yaml at the repository root.
 - Run:
@@ -175,7 +175,7 @@ Provision API Gateway with Terraform
   - Bump var.api_config_id (e.g., v2, v3) when you change gateway-openapi.yaml.
   - The config uses create_before_destroy to avoid downtime.
 
-Testing via curl (examples)
+## Testing via curl (examples)
 - Preflights:
   - curl -i -X OPTIONS "https://<gateway-host>/example/authentication/verify-token"
 - Verify token (revocation-checked):
@@ -193,7 +193,7 @@ Testing via curl (examples)
     -H "Idempotency-Key: my-key-1" \
     -d '{"name":"Sample","tags":["demo"]}'   # Observe 201 + Location header
 
-CORS behavior (explicit and portable)
+## CORS behavior (explicit and portable)
 - Each route has an OPTIONS operation returning:
   - 204 No Content
   - Access-Control-Allow-Origin: *
@@ -202,7 +202,7 @@ CORS behavior (explicit and portable)
   - Access-Control-Max-Age: 3600 (cacheable preflight)
 - API Gateway adds Access-Control-Allow-Origin: * to proxied responses; backends also set it for local/dev parity.
 
-Per-instance rate limiting (express-rate-limit v7)
+## Per-instance rate limiting (express-rate-limit v7)
 - We use the limit option (not max) and return a standard 429 with Retry-After.
 - Keys:
   - auth verify-token: per-IP
@@ -210,12 +210,12 @@ Per-instance rate limiting (express-rate-limit v7)
   - RESTexample: per-IP per route class (list/read/write)
 - Limits are per-instance and in-memory; effective capacity scales with the number of Cloud Run instances.
 
-Validation semantics (zod)
+## Validation semantics (zod)
 - Strict schemas with explicit bounds; unknown fields are stripped.
 - Pagination: page ≥ 1; pageSize 1–100.
 - Create/Update Widget: name ≤ 200; description ≤ 2000; ≤ 50 tags; each tag ≤ 64.
 
-Security posture (implemented)
+## Security posture (implemented)
 - App-managed auth using the client’s Authorization header (unchanged by the gateway).
 - Revocation checks on sensitive endpoints (verifyIdToken(token, true)).
 - Minimal auth response payload; Cache-Control: no-store on auth responses.
@@ -224,7 +224,7 @@ Security posture (implemented)
 - Distroless Node 22 runtime; non-root; request/header timeouts to reduce slowloris.
 - REST niceties: ETag on GET; Location header and optional Idempotency-Key on POST.
 
-Unit tests (Vitest)
+## Unit tests (Vitest)
 - Run in each backend:
   - npm ci
   - npm run test
@@ -233,14 +233,14 @@ Unit tests (Vitest)
   - authz-backend: RBAC, token verification (firebase-admin mocked), schema validation.
   - resource-backend: repository CRUD, idempotency TTL (fake timers), ETag stability, schema validation.
 
-Troubleshooting
+## Troubleshooting
 - 401 Unauthorized: Check Authorization header (“Bearer <token>”) and service account permissions for revocation checks.
 - 403 Forbidden: Token valid but RBAC denied; inspect roles and AuthorizationService mapping.
 - 429 Too Many Requests: You exceeded per-instance limits; tune env vars or scale instances.
 - CORS preflight issues: Ensure every OPTIONS has x-google-backend pointing to the same backend; return 204 with lower-case headers.
 - TypeScript: If you see “Cannot find module './index'” in express.d.ts, ensure the file ends with export {} and tsconfig includes src/**/*.d.ts.
 
-Extending the template
+## Extending the template
 - Add a new endpoint:
   - Define OPTIONS with 204 + lower-case headers and route to the same backend.
   - Choose per-route rate limit and body size.
@@ -248,11 +248,11 @@ Extending the template
   - For sensitive paths, verify tokens with revocation and consider Cache-Control: no-store.
 - Replace in-memory repository with a DB (e.g., Cloud SQL, Firestore, AlloyDB); keep validation and bounds intact.
 
-When to consider a different pattern
+## When to consider a different pattern
 - If you must block direct access to Cloud Run:
   - Require backend authentication on Cloud Run and have the gateway authenticate with a service account.
   - Move the end-user token into a custom header (e.g., X-User-Token) so the gateway can use Authorization for its own identity.
   - Or front services with an HTTPS Load Balancer and Cloud Armor for WAF and global rate limiting.
 
-License
+## License
 - MIT
